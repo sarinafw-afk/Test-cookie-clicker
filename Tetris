@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tetris Colorful</title>
+  <style>
+    body {
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+    canvas {
+      border: 2px solid white;
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .row {
+      display: flex;
+      gap: 5px;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 20px;
+      border: none;
+      border-radius: 5px;
+      background: #444;
+      color: white;
+      cursor: pointer;
+    }
+    button:active {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="tetris" width="300" height="600"></canvas>
+
+  <div class="controls">
+    <div class="row">
+      <button onclick="handleInput('ArrowUp')">🔄</button>
+    </div>
+    <div class="row">
+      <button onclick="handleInput('ArrowLeft')">⬅️</button>
+      <button onclick="handleInput('ArrowDown')">⬇️</button>
+      <button onclick="handleInput('ArrowRight')">➡️</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    context.scale(30, 30);
+
+    // Define all piece shapes and colors
+    const pieces = {
+      I: {
+        matrix: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0]
+        ],
+        color: '#00f0f0' // cyan
+      },
+      J: {
+        matrix: [
+          [2, 0, 0],
+          [2, 2, 2],
+          [0, 0, 0]
+        ],
+        color: '#0000f0' // blue
+      },
+      L: {
+        matrix: [
+          [0, 0, 3],
+          [3, 3, 3],
+          [0, 0, 0]
+        ],
+        color: '#f0a000' // orange
+      },
+      O: {
+        matrix: [
+          [4, 4],
+          [4, 4]
+        ],
+        color: '#f0f000' // yellow
+      },
+      S: {
+        matrix: [
+          [0, 5, 5],
+          [5, 5, 0],
+          [0, 0, 0]
+        ],
+        color: '#00f000' // green
+      },
+      T: {
+        matrix: [
+          [0, 6, 0],
+          [6, 6, 6],
+          [0, 0, 0]
+        ],
+        color: '#a000f0' // purple
+      },
+      Z: {
+        matrix: [
+          [7, 7, 0],
+          [0, 7, 7],
+          [0, 0, 0]
+        ],
+        color: '#f00000' // red
+      }
+    };
+
+    // Create the arena matrix (10x20)
+    function createMatrix(w, h) {
+      const matrix = [];
+      while (h--) {
+        matrix.push(new Array(w).fill(0));
+      }
+      return matrix;
+    }
+
+    function collide(arena, player) {
+      const [m, o] = [player.matrix, player.pos];
+      for (let y = 0; y < m.length; ++y) {
+        for (let x = 0; x < m[y].length; ++x) {
+          if (
+            m[y][x] !== 0 &&
+            (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function merge(arena, player) {
+      player.matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value !== 0) {
+            arena[y + player.pos.y][x + player.pos.x] = value;
+          }
+        });
+      });
+    }
+
+    // Draw matrix with color support
+    function drawMatrix(matrix, offset) {
+      matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value !== 0) {
+            context.fillStyle = colors[value];
+            context.fillRect(x + offset.x, y + offset.y, 1, 1);
+            context.strokeStyle = '#222';
+            context.lineWidth = 0.1;
+            context.strokeRect(x + offset.x, y + offset.y, 1, 1);
+          }
+        });
+      });
+    }
+
+    function draw() {
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      drawMatrix(arena, { x: 0, y: 0 });
+      drawMatrix(player.matrix, player.pos);
+    }
+
+    function playerDrop() {
+      player.pos.y++;
+      if (collide(arena, player)) {
+        player.pos.y--;
+        merge(arena, player);
+        playerReset();
+      }
+      dropCounter = 0;
+    }
+
+    function playerMove(dir) {
+      player.pos.x += dir;
+      if (collide(arena, player)) {
+        player.pos.x -= dir;
+      }
+    }
+
+    function rotate(matrix) {
+      for (let y = 0; y < matrix.length; ++y) {
+        for (let x = 0; x < y; ++x) {
+          [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+        }
+      }
+      matrix.forEach(row => row.reverse());
+    }
+
+    function playerRotate() {
+      rotate(player.matrix);
+      if (collide(arena, player)) {
+        rotate(player.matrix);
+        rotate(player.matrix);
+        rotate(player.matrix);
+      }
+    }
+
+    // Random piece generator
+    function createPiece(type) {
+      return pieces[type];
+    }
+
+    function playerReset() {
+      const pieceTypes = 'TJLOSZI';
+      const type = pieceTypes[Math.floor(Math.random() * pieceTypes.length)];
+      const piece = createPiece(type);
+      player.matrix = piece.matrix;
+      player.color = piece.color;
+      player.pos.y = 0;
+      player.pos.x = Math.floor(arena[0].length / 2 - Math.ceil(player.matrix[0].length / 2));
+      if (collide(arena, player)) {
+        arena.forEach(row => row.fill(0)); // Reset arena on game over
+      }
+    }
+
+    // Map of color indexes to colors
+    // Values correspond to numbers used inside the piece matrices (1-7)
+    const colors = [
+      null,
+      '#00f0f0', // 1 - cyan (I)
+      '#0000f0', // 2 - blue (J)
+      '#f0a000', // 3 - orange (L)
+      '#f0f000', // 4 - yellow (O)
+      '#00f000', // 5 - green (S)
+      '#a000f0', // 6 - purple (T)
+      '#f00000'  // 7 - red (Z)
+    ];
+
+    let dropCounter = 0;
+    let dropInterval = 1000;
+    let lastTime = 0;
+
+    function update(time = 0) {
+      const deltaTime = time - lastTime;
+      lastTime = time;
+
+      dropCounter += deltaTime;
+      if (dropCounter > dropInterval) {
+        playerDrop();
+      }
+
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    function handleInput(key) {
+      if (key === 'ArrowLeft') {
+        playerMove(-1);
+      } else if (key === 'ArrowRight') {
+        playerMove(1);
+      } else if (key === 'ArrowDown') {
+        playerDrop();
+      } else if (key === 'ArrowUp') {
+        playerRotate();
+      }
+    }
+
+    document.addEventListener('keydown', event => {
+      handleInput(event.key);
+    });
+
+    const arena = createMatrix(10, 20);
+
+    const player = {
+      pos: { x: 0, y: 0 },
+      matrix: null,
+      color: null
+    };
+
+    playerReset();
+    update();
+  </script>
+</body>
+</html>
